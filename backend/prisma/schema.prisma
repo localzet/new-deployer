@@ -1,0 +1,176 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum TeamUserRole {
+  MEMBER
+  ADMIN
+}
+
+enum PipelineStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+  CANCELLED
+}
+
+enum PipelineStepStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  role      UserRole @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  ownedTeams    Team[]      @relation("TeamOwner")
+  teamMembers   TeamUser[]
+  ownedProjects Project[]   @relation("ProjectOwner")
+  ownedContainers Container[] @relation("ContainerOwner")
+  pipelines     Pipeline[]
+
+  @@map("users")
+}
+
+model Team {
+  id        String   @id @default(uuid())
+  name      String
+  ownerId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  owner      User        @relation("TeamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members    TeamUser[]
+  projects   Project[]
+  containers Container[]
+
+  @@map("teams")
+}
+
+model TeamUser {
+  id        String        @id @default(uuid())
+  teamId    String
+  userId    String
+  role      TeamUserRole  @default(MEMBER)
+  createdAt DateTime      @default(now())
+
+  // Relations
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@map("team_users")
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  name        String
+  ownerId     String
+  teamId      String?
+  githubToken String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  owner      User       @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  team      Team?      @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  containers Container[]
+
+  @@map("projects")
+}
+
+model Container {
+  id               String   @id @default(uuid())
+  uuid             String   @unique @default(uuid())
+  projectId        String
+  ownerId          String
+  teamId           String?
+  githubRepo       String
+  githubBranch     String   @default("main")
+  githubToken      String?  @db.Text
+  dockerImageName  String
+  portainerWebhook String
+  secret           String   @default(uuid())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relations
+  project  Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  owner    User       @relation("ContainerOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  team     Team?      @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  pipelines Pipeline[]
+
+  @@map("containers")
+}
+
+model Pipeline {
+  id         String         @id @default(uuid())
+  containerId String
+  status     PipelineStatus @default(PENDING)
+  logFile    String?
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  // Relations
+  container Container      @relation(fields: [containerId], references: [id], onDelete: Cascade)
+  owner     User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId   String
+  steps     PipelineStep[]
+
+  @@map("pipelines")
+}
+
+model PipelineStep {
+  id         String            @id @default(uuid())
+  pipelineId String
+  name       String
+  status     PipelineStepStatus @default(PENDING)
+  output     String?           @db.Text
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime          @default(now())
+
+  // Relations
+  pipeline Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+
+  @@map("pipeline_steps")
+}
+
+model TelegramSettings {
+  id        String   @id @default(uuid())
+  botToken  String?  @db.Text
+  chatId   String?
+  enabled   Boolean  @default(false)
+  onSuccess Boolean  @default(true)
+  onFailure Boolean  @default(true)
+  onStart   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("telegram_settings")
+}
+
